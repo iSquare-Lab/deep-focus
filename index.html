@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Deep Focus · calm focus timer</title>
+    <meta
+      name="description"
+      content="A calm focus timer with breaks, gentle chimes, generated ambient noise, a weekly summary of focused time and a streak."
+    />
+    <meta name="theme-color" content="#f4f2ee" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d1220" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script src="/theme-init.js"></script>
+  </head>
+  <body data-phase="focus">
+    <a class="skip-link" href="#timer">Skip to timer</a>
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="3.2" />
+          <path d="M16 5a11 11 0 1 1-10.4 7.4" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" />
+          <circle cx="16" cy="16" r="3.2" fill="currentColor" />
+        </svg>
+        <span>Deep Focus</span>
+      </div>
+      <nav class="top-actions" aria-label="App">
+        <button class="icon-btn" type="button" id="shortcuts-btn" aria-label="Keyboard shortcuts" data-icon="keyboard"></button>
+        <button class="icon-btn" type="button" id="settings-btn" aria-label="Timer settings" data-icon="sliders"></button>
+        <button class="icon-btn" type="button" id="theme-btn" aria-label="Switch theme"></button>
+      </nav>
+    </header>
+
+    <main class="layout">
+      <section class="card timer-card" id="timer" aria-labelledby="timer-heading" tabindex="-1">
+        <h1 id="timer-heading" class="visually-hidden">Focus timer</h1>
+        <div class="phase-tabs" role="group" aria-label="Phase">
+          <button type="button" class="phase-tab" data-phase="focus" aria-pressed="true">Focus</button>
+          <button type="button" class="phase-tab" data-phase="short" aria-pressed="false">Short break</button>
+          <button type="button" class="phase-tab" data-phase="long" aria-pressed="false">Long break</button>
+        </div>
+
+        <div class="ring-wrap">
+          <svg class="ring" viewBox="0 0 320 320" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="ring-gradient" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" class="stop-a" />
+                <stop offset="100%" class="stop-b" />
+              </linearGradient>
+            </defs>
+            <g id="ring-ticks" class="ring-ticks"></g>
+            <circle class="ring-track" cx="160" cy="160" r="134" />
+            <circle class="ring-progress" id="ring-progress" cx="160" cy="160" r="134" transform="rotate(-90 160 160)" />
+            <circle class="ring-knob" id="ring-knob" cx="160" cy="26" r="7" />
+          </svg>
+          <div class="ring-center">
+            <p class="phase-label" id="phase-label">Focus</p>
+            <p class="time" id="time">25:00</p>
+            <p class="cycle" id="cycle">Session 1 of 4</p>
+            <div class="dots" id="dots" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <div class="task">
+          <label for="task-input" class="task-label">Working on</label>
+          <input id="task-input" type="text" maxlength="80" placeholder="What are you focusing on?" autocomplete="off" />
+        </div>
+
+        <div class="controls">
+          <button type="button" class="round-btn" id="reset-btn" aria-label="Reset timer" title="Reset (R)" data-icon="reset"></button>
+          <button type="button" class="primary-btn" id="start-btn"><span class="start-icon" aria-hidden="true"></span><span id="start-text">Start focus</span></button>
+          <button type="button" class="round-btn" id="skip-btn" aria-label="Skip to next phase" title="Skip (S)" data-icon="skip"></button>
+        </div>
+
+        <div class="ambient">
+          <span class="ambient-title" id="ambient-title"><span data-icon="headphones"></span>Ambient</span>
+          <div class="segmented" role="group" aria-labelledby="ambient-title">
+            <button type="button" data-ambient="off" aria-pressed="true">Off</button>
+            <button type="button" data-ambient="brown" aria-pressed="false">Brown</button>
+            <button type="button" data-ambient="rain" aria-pressed="false">Rain</button>
+            <button type="button" data-ambient="waves" aria-pressed="false">Waves</button>
+          </div>
+          <label class="visually-hidden" for="ambient-volume">Ambient volume</label>
+          <input id="ambient-volume" class="volume" type="range" min="0" max="100" step="1" value="50" />
+        </div>
+      </section>
+
+      <div class="side">
+        <section class="card week-card" aria-labelledby="week-heading">
+          <div class="card-head">
+            <div>
+              <h2 id="week-heading">This week</h2>
+              <p class="subtle" id="week-range"></p>
+            </div>
+            <p class="example-chip" id="example-chip">
+              <span>Example data</span><span aria-hidden="true">·</span
+              ><button type="button" id="clear-example">Clear</button>
+            </p>
+            <div class="week-nav">
+              <button type="button" class="icon-btn small" id="prev-week" aria-label="Previous week" data-icon="left"></button>
+              <button type="button" class="icon-btn small" id="next-week" aria-label="Next week" data-icon="right"></button>
+            </div>
+          </div>
+          <dl class="kpis">
+            <div><dt>Focused</dt><dd id="kpi-total">0m</dd></div>
+            <div><dt>Sessions</dt><dd id="kpi-sessions">0</dd></div>
+            <div><dt>Daily average</dt><dd id="kpi-average">0m</dd></div>
+          </dl>
+          <div class="chart">
+            <div class="plot" aria-hidden="true"><div class="goal-line" id="goal-line"></div></div>
+            <ol class="bars" id="bars" aria-label="Focused time per day"></ol>
+          </div>
+          <p class="legend" aria-hidden="true">
+            <span class="legend-goal"></span><span id="goal-label">Daily goal</span>
+            <span class="legend-today"></span><span>Today</span>
+            <span class="legend-prev"></span><span>Week before</span>
+          </p>
+        </section>
+
+        <div class="mini-row">
+          <section class="card mini" aria-labelledby="streak-heading">
+            <span class="mini-icon flame" data-icon="flame"></span>
+            <div>
+              <h2 id="streak-heading" class="mini-title">Streak</h2>
+              <p class="mini-value" id="streak-value">0 days</p>
+              <p class="subtle" id="streak-best">Best 0 days</p>
+            </div>
+          </section>
+          <section class="card mini" aria-labelledby="today-heading">
+            <svg class="goal-ring" viewBox="0 0 44 44" aria-hidden="true" focusable="false">
+              <circle cx="22" cy="22" r="18" class="goal-track" />
+              <circle cx="22" cy="22" r="18" class="goal-fill" id="goal-fill" transform="rotate(-90 22 22)" />
+            </svg>
+            <div>
+              <h2 id="today-heading" class="mini-title">Today</h2>
+              <p class="mini-value" id="today-value">0m</p>
+              <p class="subtle" id="today-goal">of 2h goal</p>
+            </div>
+          </section>
+        </div>
+
+        <section class="card recent-card" aria-labelledby="recent-heading">
+          <h2 id="recent-heading">Recent sessions</h2>
+          <ol class="recent" id="recent"></ol>
+        </section>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <p>
+        <kbd>Space</kbd> start or pause <span aria-hidden="true">·</span> <kbd>R</kbd> reset
+        <span aria-hidden="true">·</span> <kbd>S</kbd> skip <span aria-hidden="true">·</span> <kbd>N</kbd> ambient
+        <span aria-hidden="true">·</span> <kbd>?</kbd> all shortcuts
+      </p>
+    </footer>
+
+    <dialog id="settings-dialog" aria-labelledby="settings-title">
+      <form method="dialog" id="settings-form">
+        <div class="dialog-head">
+          <h2 id="settings-title">Timer settings</h2>
+          <button type="button" class="icon-btn small" aria-label="Close settings" data-icon="close" data-close></button>
+        </div>
+        <fieldset>
+          <legend>Lengths in minutes</legend>
+          <div class="field-grid">
+            <label>Focus<input type="number" name="focusMinutes" min="1" max="180" required /></label>
+            <label>Short break<input type="number" name="shortMinutes" min="1" max="60" required /></label>
+            <label>Long break<input type="number" name="longMinutes" min="1" max="90" required /></label>
+            <label>Sessions per cycle<input type="number" name="sessionsPerCycle" min="1" max="12" required /></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Flow</legend>
+          <label class="check"><input type="checkbox" name="autoStartBreaks" /> Start breaks automatically</label>
+          <label class="check"><input type="checkbox" name="autoStartFocus" /> Start focus sessions automatically</label>
+        </fieldset>
+        <fieldset>
+          <legend>Goal and sound</legend>
+          <div class="field-grid">
+            <label>Daily goal (minutes)<input type="number" name="dailyGoal" min="10" max="960" step="5" required /></label>
+            <label
+              >Week starts on
+              <select name="weekStartsOn">
+                <option value="1">Monday</option>
+                <option value="0">Sunday</option>
+              </select>
+            </label>
+          </div>
+          <label class="range-field">Chime volume<input type="range" name="chimeVolume" min="0" max="100" step="5" /></label>
+        </fieldset>
+        <div class="dialog-actions">
+          <button type="button" class="ghost-btn" data-close>Cancel</button>
+          <button type="submit" value="save" class="primary-btn small">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-title">
+      <form method="dialog">
+        <div class="dialog-head">
+          <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+          <button type="button" class="icon-btn small" aria-label="Close shortcuts" data-icon="close" data-close></button>
+        </div>
+        <dl class="shortcut-list">
+          <div><dt><kbd>Space</kbd> or <kbd>K</kbd></dt><dd>Start or pause</dd></div>
+          <div><dt><kbd>R</kbd></dt><dd>Reset the current phase</dd></div>
+          <div><dt><kbd>S</kbd></dt><dd>Skip to the next phase</dd></div>
+          <div><dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Focus, short break, long break</dd></div>
+          <div><dt><kbd>T</kbd></dt><dd>Edit what you are working on</dd></div>
+          <div><dt><kbd>N</kbd></dt><dd>Next ambient sound</dd></div>
+          <div><dt><kbd>M</kbd></dt><dd>Mute or unmute the chime</dd></div>
+          <div><dt><kbd>D</kbd></dt><dd>Toggle dark theme</dd></div>
+          <div><dt><kbd>,</kbd></dt><dd>Open settings</dd></div>
+          <div><dt><kbd>?</kbd></dt><dd>Show this list</dd></div>
+        </dl>
+      </form>
+    </dialog>
+
+    <div id="live" class="visually-hidden" aria-live="polite"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

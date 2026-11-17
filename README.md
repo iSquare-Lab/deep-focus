@@ -1,0 +1,48 @@
+# Deep Focus
+
+A calm focus timer for the browser. Work in focus sessions separated by short and long breaks, name what you
+are working on, and watch your week take shape.
+
+- **Timer**: focus, short break and long break with configurable lengths and sessions per cycle; optional
+  auto-start for breaks and focus sessions. The timer counts against absolute end times, so it does not drift,
+  keeps running in a background tab and survives a reload (phases that ended while the page was closed are
+  still recorded).
+- **Large progress ring** with the session's place in the cycle.
+- **Sound, all generated with the Web Audio API** (no audio files): a soft bell chime when a phase ends, quiet
+  taps on start and pause, and optional ambient noise (brown noise, rain-like filtered pink noise, or slow
+  "waves").
+- **No notifications needed**: the tab title shows the countdown and flashes when a phase ends while the tab is
+  hidden.
+- **This week**: focused minutes per day as a bar chart with the previous week drawn behind, a daily goal line,
+  totals, daily average, today's progress and your current and best streak. Browse earlier weeks.
+- **Keyboard shortcuts**: <kbd>Space</kbd>/<kbd>K</kbd> start or pause, <kbd>R</kbd> reset, <kbd>S</kbd> skip,
+  <kbd>1</kbd>–<kbd>3</kbd> choose a phase, <kbd>T</kbd> edit the task, <kbd>N</kbd> next ambient sound,
+  <kbd>M</kbd> mute the chime, <kbd>D</kbd> theme, <kbd>,</kbd> settings, <kbd>?</kbd> list of shortcuts.
+- Light and dark themes (follows the system, with a remembered toggle), responsive down to 360 px,
+  reduced-motion aware.
+
+On first visit the week view shows clearly labelled **example history** ("Example data · Clear"); one click
+removes it. Your own sessions are kept in `localStorage` in this browser only. Nothing is sent anywhere.
+
+## Run
+
+```sh
+npm ci
+npm run dev      # development server
+npm test         # unit tests (timer state machine, weekly aggregation, streaks)
+npm run build    # type-check and build to dist/
+```
+
+Requires Node 22.12 or later.
+
+## Data and licences
+
+- No external data. The example history is generated in the browser from a fixed seed and is labelled as
+  example data.
+- Font: [Manrope](https://github.com/sharanda/manrope) by Mikhail Sharanda, SIL Open Font License 1.1, bundled
+  via `@fontsource-variable/manrope`.
+- Icons are drawn for this app.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
