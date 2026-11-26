@@ -1,0 +1,63 @@
+/* Narrow screens. */
+
+@media (max-width: 920px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 640px;
+  }
+}
+
+@media (max-width: 480px) {
+  .topbar {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+  .week-card,
+  .recent-card {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .card-head {
+    flex-wrap: wrap;
+  }
+  .example-chip {
+    order: 3;
+  }
+  .kpis {
+    gap: 8px;
+  }
+  .kpis div {
+    padding: 8px 10px;
+  }
+  .kpis dd {
+    font-size: 17px;
+  }
+  .mini-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .controls {
+    gap: 12px;
+  }
+  .primary-btn {
+    min-width: 150px;
+    padding: 0 20px;
+  }
+  .recent-text {
+    flex-direction: column;
+    gap: 0;
+  }
+  .field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .phase-tab {
+    padding: 8px 12px;
+  }
+  .task-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}

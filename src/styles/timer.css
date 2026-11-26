@@ -1,0 +1,346 @@
+/* The timer card: phase tabs, ring, task, controls and ambient sound. */
+
+.timer-card {
+  padding: 24px clamp(16px, 3vw, 32px) 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  outline: none;
+}
+
+.phase-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.phase-tab {
+  border: 0;
+  background: transparent;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  transition:
+    background 0.25s ease,
+    color 0.25s ease;
+}
+.phase-tab:hover {
+  color: var(--text);
+}
+.phase-tab[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 4px 14px color-mix(in oklab, var(--accent) 35%, transparent);
+}
+
+.ring-wrap {
+  position: relative;
+  width: min(330px, 100%);
+  aspect-ratio: 1;
+}
+
+.ring-wrap::before {
+  content: '';
+  position: absolute;
+  inset: 14%;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in oklab, var(--accent) 30%, transparent), transparent 70%);
+  filter: blur(24px);
+  opacity: 0.55;
+  transition: opacity 0.6s ease;
+}
+body[data-status='running'] .ring-wrap::before {
+  animation: breathe 6s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.04);
+  }
+}
+
+.ring {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.stop-a {
+  stop-color: var(--accent-2);
+}
+.stop-b {
+  stop-color: var(--accent);
+}
+
+.ring-ticks line {
+  stroke: var(--muted);
+  stroke-opacity: 0.28;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.ring-ticks line.major {
+  stroke-opacity: 0.55;
+  stroke-width: 2;
+}
+
+.ring-track {
+  fill: none;
+  stroke: color-mix(in oklab, var(--accent) 12%, var(--surface-2));
+  stroke-width: 14;
+}
+
+.ring-progress {
+  fill: none;
+  stroke: url(#ring-gradient);
+  stroke-width: 14;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 8px color-mix(in oklab, var(--accent) 55%, transparent));
+  transition: stroke-dashoffset 0.25s linear;
+}
+
+.ring-knob {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 4;
+  filter: drop-shadow(0 0 6px color-mix(in oklab, var(--accent) 60%, transparent));
+}
+
+.ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.phase-label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.time {
+  font-size: clamp(50px, 16vw, 78px);
+  font-weight: 300;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  margin: 4px 0 6px;
+}
+
+.cycle {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.dots {
+  display: flex;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--muted) 30%, transparent);
+  transition: background 0.3s ease;
+}
+.dot.done {
+  background: var(--accent);
+}
+.dot.current {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+body.celebrate .ring-progress {
+  animation: glow 1.4s ease-out;
+}
+@keyframes glow {
+  0% {
+    filter: drop-shadow(0 0 30px var(--accent));
+  }
+  100% {
+    filter: drop-shadow(0 0 8px color-mix(in oklab, var(--accent) 55%, transparent));
+  }
+}
+
+.task {
+  width: min(420px, 100%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.task:focus-within {
+  border-color: var(--accent);
+}
+
+.task-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.task input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 8px 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.task input:focus-visible {
+  outline: none;
+}
+.task input::placeholder {
+  color: var(--muted);
+  font-weight: 500;
+  opacity: 1;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.round-btn {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  transition:
+    color 0.2s ease,
+    transform 0.2s ease,
+    border-color 0.2s ease;
+}
+.round-btn:hover {
+  color: var(--text);
+  border-color: color-mix(in oklab, var(--accent) 50%, var(--border));
+}
+.round-btn:active {
+  transform: scale(0.94);
+}
+
+.primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 188px;
+  height: 60px;
+  padding: 0 28px;
+  border-radius: 999px;
+  border: 0;
+  background: linear-gradient(135deg, var(--accent), color-mix(in oklab, var(--accent) 70%, var(--accent-2)));
+  color: var(--on-accent);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  box-shadow: 0 10px 28px color-mix(in oklab, var(--accent) 38%, transparent);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.primary-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 34px color-mix(in oklab, var(--accent) 45%, transparent);
+}
+.primary-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+.primary-btn.small {
+  min-width: 0;
+  height: 44px;
+  font-size: 15px;
+  padding: 0 22px;
+}
+.start-icon .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.ambient {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  width: 100%;
+}
+
+.ambient-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.segmented {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.segmented button {
+  border: 0;
+  background: transparent;
+  padding: 6px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.segmented button:hover {
+  color: var(--text);
+}
+.segmented button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+
+.volume {
+  width: 120px;
+  accent-color: var(--accent);
+}

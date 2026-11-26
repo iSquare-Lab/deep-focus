@@ -1,5 +1,5 @@
 import '@fontsource-variable/manrope';
-import './style.css';
+import './styles/index.css';
 import { chime, setAmbient, tap, unlockAudio, type AmbientKind } from './audio';
 import { exampleSessions } from './example';
 import { icons } from './icons';
