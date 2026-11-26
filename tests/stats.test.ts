@@ -195,7 +195,7 @@ describe('example data and storage', () => {
     const a = exampleSessions(now);
     const b = exampleSessions(now);
     expect(a).toEqual(b);
-    expect(a.every((s) => s.example && s.end <= now.getTime())).toBe(true);
+    expect(a.every((s) => s.end <= now.getTime())).toBe(true);
     expect(streaks(a, now).current).toBeGreaterThanOrEqual(12);
     expect(minutesOn(a, now)).toBe(50);
   });

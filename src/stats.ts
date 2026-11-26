@@ -9,7 +9,6 @@ export interface Session {
   end: number;
   minutes: number;
   label: string;
-  example?: boolean;
 }
 
 export interface DaySummary {

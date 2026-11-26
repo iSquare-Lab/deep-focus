@@ -41,12 +41,12 @@ export function exampleSessions(now: Date): Session[] {
     for (let i = 0; i < count; i += 1) {
       const minutes = rand() < 0.2 ? 50 : 25;
       const end = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, Math.floor(rand() * 50));
-      sessions.push({ end: end.getTime(), minutes, label: LABELS[Math.floor(rand() * LABELS.length)], example: true });
+      sessions.push({ end: end.getTime(), minutes, label: LABELS[Math.floor(rand() * LABELS.length)] });
       hour += 1 + Math.floor(rand() * 2);
     }
   }
   const nowMs = now.getTime();
-  sessions.push({ end: nowMs - 95 * 60_000, minutes: 25, label: LABELS[0], example: true });
-  sessions.push({ end: nowMs - 40 * 60_000, minutes: 25, label: LABELS[1], example: true });
+  sessions.push({ end: nowMs - 95 * 60_000, minutes: 25, label: LABELS[0] });
+  sessions.push({ end: nowMs - 40 * 60_000, minutes: 25, label: LABELS[1] });
   return sessions;
 }
