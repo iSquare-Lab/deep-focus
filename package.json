@@ -4,6 +4,11 @@
   "private": true,
   "description": "A calm focus timer with breaks, generated ambient sound, a weekly summary and a streak.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/iSquare-Lab/deep-focus"
+  },
+  "homepage": "https://github.com/iSquare-Lab/deep-focus",
   "type": "module",
   "engines": {
     "node": ">=22.12"
