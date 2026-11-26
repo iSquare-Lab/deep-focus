@@ -1,29 +1,29 @@
 import '@fontsource-variable/manrope';
 import './styles/index.css';
 import { chime, setAmbient, tap, unlockAudio, type AmbientKind } from './audio';
+import { setUpDialog } from './dialogs';
+import { must } from './dom';
 import { exampleSessions } from './example';
+import { addSessions } from './history';
 import { icons } from './icons';
-import {
-  formatMinutes,
-  minutesOn,
-  restoreSessions,
-  streaks,
-  weekSummary,
-  type Session,
-} from './stats';
-import { loadJSON, loadString, saveJSON, saveString } from './storage';
+import { KEY, restorePrefs } from './prefs';
+import { setUpSettings } from './settings-dialog';
+import { bindShortcuts, type ShortcutAction } from './shortcuts';
+import { restoreSessions, type Session } from './stats';
+import { createStatsView } from './stats-view';
+import { loadJSON, saveJSON } from './storage';
+import { setUpTheme } from './theme';
 import {
   applySettings,
   createTimer,
   formatClock,
+  nameSession,
   normaliseSettings,
   pause,
-  progress,
   remainingMs,
   reset,
   restoreTimer,
   selectPhase,
-  sessionNumber,
   skip,
   start,
   tick,
@@ -32,335 +32,64 @@ import {
   type TimerSettings,
   type TimerState,
 } from './timer';
+import { createTimerView, PHASE_NAME } from './timer-view';
 
-const KEY = {
-  settings: 'deep-focus:settings',
-  timer: 'deep-focus:timer',
-  history: 'deep-focus:history',
-  prefs: 'deep-focus:prefs',
-  theme: 'deep-focus:theme',
-};
-
-interface Prefs {
-  showExample: boolean;
-  label: string;
-  ambientVolume: number;
-  chimeVolume: number;
-  muted: boolean;
-  dailyGoal: number;
-  weekStartsOn: 0 | 1;
-}
-
-const DEFAULT_PREFS: Prefs = {
-  showExample: true,
-  label: '',
-  ambientVolume: 50,
-  chimeVolume: 70,
-  muted: false,
-  dailyGoal: 120,
-  weekStartsOn: 1,
-};
-
-const num = (v: unknown, min: number, max: number, fallback: number) =>
-  typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback;
-
-function restorePrefs(raw: unknown): Prefs {
-  const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-  return {
-    showExample: typeof r.showExample === 'boolean' ? r.showExample : DEFAULT_PREFS.showExample,
-    label: typeof r.label === 'string' ? r.label.slice(0, 80) : '',
-    ambientVolume: num(r.ambientVolume, 0, 100, DEFAULT_PREFS.ambientVolume),
-    chimeVolume: num(r.chimeVolume, 0, 100, DEFAULT_PREFS.chimeVolume),
-    muted: typeof r.muted === 'boolean' ? r.muted : false,
-    dailyGoal: num(r.dailyGoal, 10, 960, DEFAULT_PREFS.dailyGoal),
-    weekStartsOn: r.weekStartsOn === 0 ? 0 : 1,
-  };
-}
-
-const PHASE_NAME: Record<Phase, string> = { focus: 'Focus', short: 'Short break', long: 'Long break' };
 const AMBIENTS: AmbientKind[] = ['off', 'brown', 'rain', 'waves'];
 
 // ---------- state ----------
-let settings: TimerSettings = normaliseSettings(loadJSON(KEY.settings) as Partial<TimerSettings> | null);
-const prefs: Prefs = restorePrefs(loadJSON(KEY.prefs));
+const loadSettings = () => normaliseSettings(loadJSON(KEY.settings) as Partial<TimerSettings> | null);
+let settings = loadSettings();
+const prefs = restorePrefs(loadJSON(KEY.prefs));
 let history: Session[] = restoreSessions(loadJSON(KEY.history));
 let timer: TimerState =
-  restoreTimer(loadJSON(KEY.timer), settings, Date.now()) ?? createTimer(settings, 'focus', prefs.showExample ? 2 : 0);
+  restoreTimer(loadJSON(KEY.timer), settings, Date.now()) ??
+  createTimer(settings, 'focus', prefs.showExample ? 2 : 0);
 let ambient: AmbientKind = 'off';
 let weekOffset = 0;
 let examples: Session[] = prefs.showExample ? exampleSessions(new Date()) : [];
 let titleFlash: number | null = null;
 
-const allSessions = () => (prefs.showExample ? [...examples, ...history] : history);
+const persistTimer = () => saveJSON(KEY.timer, timer);
+const persistPrefs = () => saveJSON(KEY.prefs, prefs);
 
 // ---------- elements ----------
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = {
-  time: $('time'),
-  phaseLabel: $('phase-label'),
-  cycle: $('cycle'),
-  dots: $('dots'),
-  progress: document.getElementById('ring-progress') as unknown as SVGCircleElement,
-  knob: document.getElementById('ring-knob') as unknown as SVGCircleElement,
-  ticks: document.getElementById('ring-ticks') as unknown as SVGGElement,
-  start: $<HTMLButtonElement>('start-btn'),
-  startText: $('start-text'),
-  reset: $<HTMLButtonElement>('reset-btn'),
-  skip: $<HTMLButtonElement>('skip-btn'),
-  task: $<HTMLInputElement>('task-input'),
-  volume: $<HTMLInputElement>('ambient-volume'),
-  theme: $<HTMLButtonElement>('theme-btn'),
-  weekHeading: $('week-heading'),
-  weekRange: $('week-range'),
-  prevWeek: $<HTMLButtonElement>('prev-week'),
-  nextWeek: $<HTMLButtonElement>('next-week'),
-  exampleChip: $('example-chip'),
-  clearExample: $<HTMLButtonElement>('clear-example'),
-  kpiTotal: $('kpi-total'),
-  kpiSessions: $('kpi-sessions'),
-  kpiAverage: $('kpi-average'),
-  bars: $('bars'),
-  goalLine: $('goal-line'),
-  goalLabel: $('goal-label'),
-  streakValue: $('streak-value'),
-  streakBest: $('streak-best'),
-  todayValue: $('today-value'),
-  todayGoal: $('today-goal'),
-  goalFill: document.getElementById('goal-fill') as unknown as SVGCircleElement,
-  recent: $('recent'),
-  live: $('live'),
-  settingsDialog: $<HTMLDialogElement>('settings-dialog'),
-  settingsForm: $<HTMLFormElement>('settings-form'),
-  shortcutsDialog: $<HTMLDialogElement>('shortcuts-dialog'),
+  timerCard: must('timer', HTMLElement),
+  start: must('start-btn', HTMLButtonElement),
+  reset: must('reset-btn', HTMLButtonElement),
+  skip: must('skip-btn', HTMLButtonElement),
+  task: must('task-input', HTMLInputElement),
+  volume: must('ambient-volume', HTMLInputElement),
+  theme: must('theme-btn', HTMLButtonElement),
+  prevWeek: must('prev-week', HTMLButtonElement),
+  nextWeek: must('next-week', HTMLButtonElement),
+  clearExample: must('clear-example', HTMLButtonElement),
+  live: must('live', HTMLElement),
+  settingsDialog: must('settings-dialog', HTMLDialogElement),
+  shortcutsDialog: must('shortcuts-dialog', HTMLDialogElement),
 };
 
 for (const node of document.querySelectorAll<HTMLElement>('[data-icon]')) {
-  const name = node.dataset.icon as keyof typeof icons;
-  if (icons[name]) node.insertAdjacentHTML('afterbegin', icons[name]);
+  const name = node.dataset.icon;
+  if (name && Object.hasOwn(icons, name)) node.insertAdjacentHTML('afterbegin', icons[name as keyof typeof icons]);
 }
 
-// ---------- persistence ----------
-const persistTimer = () => saveJSON(KEY.timer, timer);
-const persistPrefs = () => saveJSON(KEY.prefs, prefs);
-const persistHistory = () => saveJSON(KEY.history, history.slice(-5000));
-
-// ---------- theme ----------
-function effectiveTheme(): 'light' | 'dark' {
-  const forced = document.documentElement.dataset.theme;
-  if (forced === 'light' || forced === 'dark') return forced;
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
-function renderTheme(): void {
-  const dark = effectiveTheme() === 'dark';
-  el.theme.innerHTML = dark ? icons.sun : icons.moon;
-  el.theme.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
-  const meta = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
-  meta.forEach((m) => {
-    m.content = dark ? '#0d1220' : '#f4f2ee';
-    m.removeAttribute('media');
-  });
-}
-
-function toggleTheme(): void {
-  const next = effectiveTheme() === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = next;
-  saveString(KEY.theme, next);
-  renderTheme();
-}
-
-// ---------- ring ----------
-const RADIUS = 134;
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
-el.progress.style.strokeDasharray = `${CIRCUMFERENCE}`;
-
-(function drawTicks() {
-  const ns = 'http://www.w3.org/2000/svg';
-  for (let i = 0; i < 60; i += 1) {
-    const angle = (i / 60) * Math.PI * 2;
-    const major = i % 5 === 0;
-    const r1 = major ? 145 : 147.5;
-    const r2 = 153;
-    const line = document.createElementNS(ns, 'line');
-    line.setAttribute('x1', String(160 + r1 * Math.sin(angle)));
-    line.setAttribute('y1', String(160 - r1 * Math.cos(angle)));
-    line.setAttribute('x2', String(160 + r2 * Math.sin(angle)));
-    line.setAttribute('y2', String(160 - r2 * Math.cos(angle)));
-    if (major) line.setAttribute('class', 'major');
-    el.ticks.appendChild(line);
-  }
-})();
+const toggleTheme = setUpTheme(el.theme);
+const timerView = createTimerView();
+const statsView = createStatsView();
 
 // ---------- rendering ----------
-let lastDotsKey = '';
-
-function renderTimer(now: number): void {
-  const left = remainingMs(timer, now);
-  const p = progress(timer, now);
-  const clock = formatClock(left);
-  el.time.textContent = clock;
-  el.phaseLabel.textContent = PHASE_NAME[timer.phase];
-  document.body.dataset.phase = timer.phase;
-  document.body.dataset.status = timer.status;
-
-  el.progress.style.strokeDashoffset = `${CIRCUMFERENCE * p}`;
-  const angle = (1 - p) * Math.PI * 2;
-  el.knob.setAttribute('cx', (160 + RADIUS * Math.sin(angle)).toFixed(2));
-  el.knob.setAttribute('cy', (160 - RADIUS * Math.cos(angle)).toFixed(2));
-
-  const n = settings.sessionsPerCycle;
-  el.cycle.textContent =
-    timer.phase === 'focus'
-      ? `Session ${sessionNumber(timer, settings)} of ${n}`
-      : timer.phase === 'long'
-        ? 'Cycle complete'
-        : `${timer.completedInCycle} of ${n} done`;
-
-  const dotsKey = `${timer.phase}:${timer.completedInCycle}:${n}`;
-  if (dotsKey !== lastDotsKey) {
-    lastDotsKey = dotsKey;
-    el.dots.replaceChildren();
-    for (let i = 0; i < n; i += 1) {
-      const dot = document.createElement('span');
-      dot.className = 'dot';
-      if (i < timer.completedInCycle) dot.classList.add('done');
-      else if (i === timer.completedInCycle && timer.phase === 'focus') dot.classList.add('current');
-      el.dots.appendChild(dot);
-    }
-  }
-
-  const running = timer.status === 'running';
-  const fresh = timer.status === 'idle';
-  el.start.querySelector('.start-icon')!.innerHTML = running ? icons.pause : icons.play;
-  el.startText.textContent = running
-    ? 'Pause'
-    : fresh
-      ? timer.phase === 'focus'
-        ? 'Start focus'
-        : 'Start break'
-      : 'Resume';
-  el.start.setAttribute('aria-keyshortcuts', 'Space');
-
-  for (const tab of document.querySelectorAll<HTMLButtonElement>('.phase-tab')) {
-    tab.setAttribute('aria-pressed', String(tab.dataset.phase === timer.phase));
-  }
-
-  if (titleFlash === null) {
-    document.title =
-      timer.status === 'running'
-        ? `${clock} · ${PHASE_NAME[timer.phase]} · Deep Focus`
-        : timer.status === 'paused'
-          ? `Paused ${clock} · Deep Focus`
-          : 'Deep Focus · calm focus timer';
-  }
-}
-
-const dayFmt = new Intl.DateTimeFormat('en', { weekday: 'short' });
-const longDayFmt = new Intl.DateTimeFormat('en', { weekday: 'long', day: 'numeric', month: 'long' });
-const rangeFmt = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' });
-const timeFmt = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' });
-
-function make<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function relativeDay(date: Date, today: Date): string {
-  const a = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  const b = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-  const days = Math.round((b - a) / 86_400_000);
-  if (days === 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  return rangeFmt.format(date);
-}
+const renderTimer = (now = Date.now()) => timerView.render(timer, settings, now, titleFlash === null);
 
 function renderStats(): void {
-  const now = new Date();
-  const sessions = allSessions();
-  const week = weekSummary(sessions, now, prefs.weekStartsOn, weekOffset);
-
-  el.weekHeading.textContent = weekOffset === 0 ? 'This week' : weekOffset === -1 ? 'Last week' : 'Week';
-  el.weekRange.textContent = `${rangeFmt.format(week.start)} – ${rangeFmt.format(week.end)}`;
-  el.nextWeek.disabled = weekOffset >= 0;
-  el.exampleChip.hidden = !prefs.showExample;
-
-  // Average over the days of the week that have started.
-  const elapsedDays = weekOffset === 0 ? week.days.filter((d) => d.date.getTime() <= now.getTime()).length : 7;
-  el.kpiTotal.textContent = formatMinutes(week.totalMinutes);
-  el.kpiSessions.textContent = String(week.totalSessions);
-  el.kpiAverage.textContent = formatMinutes(week.totalMinutes / Math.max(1, elapsedDays));
-
-  // The week before is drawn faintly behind each bar for comparison.
-  const previous = weekSummary(sessions, now, prefs.weekStartsOn, weekOffset - 1);
-  const maxDay = Math.max(
-    prefs.dailyGoal,
-    ...week.days.map((d) => d.minutes),
-    ...previous.days.map((d) => d.minutes),
-  );
-  const scale = maxDay * 1.2;
-  el.goalLine.style.bottom = `${(prefs.dailyGoal / scale) * 100}%`;
-  el.goalLabel.textContent = `Daily goal ${formatMinutes(prefs.dailyGoal)}`;
-
-  const todayKey = week.days.find((d) => d.date.toDateString() === now.toDateString())?.key;
-  el.bars.replaceChildren();
-  week.days.forEach((day, i) => {
-    const before = previous.days[i].minutes;
-    const li = make('li', 'bar');
-    if (day.key === todayKey) li.classList.add('is-today');
-    if (day.date.getTime() > now.getTime()) li.classList.add('is-future');
-    if (day.minutes >= prefs.dailyGoal) li.classList.add('met');
-    const sr = make(
-      'span',
-      'visually-hidden',
-      `${longDayFmt.format(day.date)}: ${day.minutes ? formatMinutes(day.minutes) : 'no focus time'}${
-        day.sessions ? `, ${day.sessions} ${day.sessions === 1 ? 'session' : 'sessions'}` : ''
-      }; a week earlier ${before ? formatMinutes(before) : 'none'}`,
-    );
-    const track = make('span', 'bar-track');
-    track.setAttribute('aria-hidden', 'true');
-    track.style.setProperty('--h', `${(day.minutes / scale) * 100}%`);
-    track.style.setProperty('--g', `${(before / scale) * 100}%`);
-    const ghost = make('span', 'bar-ghost');
-    const fill = make('span', 'bar-fill');
-    const value = make('span', 'bar-value', day.minutes ? formatMinutes(day.minutes) : '');
-    track.append(ghost, fill, value);
-    const label = make('span', 'bar-day', dayFmt.format(day.date));
-    label.setAttribute('aria-hidden', 'true');
-    li.append(sr, track, label);
-    el.bars.appendChild(li);
+  statsView({
+    sessions: prefs.showExample ? [...examples, ...history] : history,
+    now: new Date(),
+    weekOffset,
+    weekStartsOn: prefs.weekStartsOn,
+    dailyGoal: prefs.dailyGoal,
+    showExample: prefs.showExample,
   });
-
-  const { current, best } = streaks(sessions, now);
-  el.streakValue.textContent = `${current} ${current === 1 ? 'day' : 'days'}`;
-  el.streakBest.textContent = `Best ${best} ${best === 1 ? 'day' : 'days'}`;
-
-  const today = minutesOn(sessions, now);
-  el.todayValue.textContent = formatMinutes(today);
-  el.todayGoal.textContent = `of ${formatMinutes(prefs.dailyGoal)} goal`;
-  const c = 2 * Math.PI * 18;
-  el.goalFill.style.strokeDasharray = `${c}`;
-  el.goalFill.style.strokeDashoffset = `${c * (1 - Math.min(1, today / prefs.dailyGoal))}`;
-
-  el.recent.replaceChildren();
-  const recent = sessions.toSorted((a, b) => b.end - a.end).slice(0, 4);
-  if (recent.length === 0) {
-    const empty = make('li', 'recent-empty', 'No sessions yet. Start a focus session and it will appear here.');
-    el.recent.appendChild(empty);
-  }
-  for (const s of recent) {
-    const li = make('li');
-    const dot = make('span', 'recent-dot');
-    dot.setAttribute('aria-hidden', 'true');
-    const text = make('span', 'recent-text');
-    text.append(make('span', 'recent-label', s.label || 'Focus session'));
-    const when = new Date(s.end);
-    text.append(make('span', 'subtle', `${relativeDay(when, now)}, ${timeFmt.format(when)}`));
-    const mins = make('span', 'recent-mins', formatMinutes(s.minutes));
-    li.append(dot, text, mins);
-    el.recent.appendChild(li);
-  }
 }
 
 function announce(message: string): void {
@@ -399,26 +128,26 @@ const chimeVolume = () => (prefs.muted ? 0 : prefs.chimeVolume / 100);
 
 function record(completions: Completion[], audible: boolean): void {
   if (completions.length === 0) return;
-  let focusDone = false;
-  for (const c of completions) {
-    if (c.phase === 'focus') {
-      history.push({ end: c.endedAt, minutes: c.minutes, label: c.label });
-      focusDone = true;
-    }
+  const focused = completions
+    .filter((c) => c.phase === 'focus')
+    .map((c): Session => ({ end: c.endedAt, minutes: c.minutes, label: c.label }));
+  if (focused.length > 0) {
+    // Merge with what another tab may have saved, so a session both tabs saw finish counts once.
+    history = addSessions(addSessions(history, restoreSessions(loadJSON(KEY.history))), focused);
+    saveJSON(KEY.history, history);
   }
-  persistHistory();
   renderStats();
+  if (!audible) return;
   const last = completions[completions.length - 1];
-  const message =
-    last.phase === 'focus'
+  const breakNext = last.phase === 'focus';
+  chime(chimeVolume(), breakNext ? 'break' : 'focus');
+  announce(
+    breakNext
       ? `Focus session complete. Time for a ${timer.phase === 'long' ? 'long' : 'short'} break.`
-      : 'Break over. Ready to focus.';
-  if (audible) {
-    chime(chimeVolume(), last.phase === 'focus' ? 'break' : 'focus');
-    announce(message);
-    flashTitle(last.phase === 'focus' ? 'Time for a break · Deep Focus' : 'Back to focus · Deep Focus');
-  }
-  if (focusDone && audible) {
+      : 'Break over. Ready to focus.',
+  );
+  flashTitle(breakNext ? 'Time for a break · Deep Focus' : 'Back to focus · Deep Focus');
+  if (focused.length > 0) {
     document.body.classList.add('celebrate');
     window.setTimeout(() => document.body.classList.remove('celebrate'), 1600);
   }
@@ -440,7 +169,7 @@ function update(next: TimerState, sound?: 'up' | 'down'): void {
   persistTimer();
   stopFlash();
   if (sound) tap(chimeVolume(), sound === 'up');
-  renderTimer(Date.now());
+  renderTimer();
 }
 
 function toggleTimer(): void {
@@ -473,6 +202,7 @@ function choosePhase(phase: Phase): void {
 }
 
 function chooseAmbient(kind: AmbientKind): void {
+  unlockAudio();
   ambient = kind;
   setAmbient(kind, prefs.ambientVolume / 100);
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-ambient]')) {
@@ -480,57 +210,37 @@ function chooseAmbient(kind: AmbientKind): void {
   }
 }
 
-// ---------- settings dialog ----------
-function openSettings(): void {
-  const f = el.settingsForm.elements;
-  const set = (name: string, value: string | boolean) => {
-    const input = f.namedItem(name) as HTMLInputElement | HTMLSelectElement;
-    if (input instanceof HTMLInputElement && input.type === 'checkbox') input.checked = Boolean(value);
-    else input.value = String(value);
-  };
-  set('focusMinutes', String(settings.focusMinutes));
-  set('shortMinutes', String(settings.shortMinutes));
-  set('longMinutes', String(settings.longMinutes));
-  set('sessionsPerCycle', String(settings.sessionsPerCycle));
-  set('autoStartBreaks', settings.autoStartBreaks);
-  set('autoStartFocus', settings.autoStartFocus);
-  set('dailyGoal', String(prefs.dailyGoal));
-  set('weekStartsOn', String(prefs.weekStartsOn));
-  set('chimeVolume', String(prefs.chimeVolume));
-  el.settingsDialog.showModal();
+function nextAmbient(): void {
+  const next = AMBIENTS[(AMBIENTS.indexOf(ambient) + 1) % AMBIENTS.length];
+  chooseAmbient(next);
+  announce(next === 'off' ? 'Ambient sound off.' : `Ambient sound: ${next}.`);
 }
 
-for (const button of document.querySelectorAll<HTMLButtonElement>('dialog [data-close]')) {
-  button.addEventListener('click', () => button.closest('dialog')?.close());
-}
-
-// Only "Save" submits (Enter in a field saves too); the form's method="dialog" then closes it.
-el.settingsForm.addEventListener('submit', () => {
-  const data = new FormData(el.settingsForm);
-  const n = (name: string) => Number(data.get(name));
-  settings = normaliseSettings({
-    focusMinutes: n('focusMinutes'),
-    shortMinutes: n('shortMinutes'),
-    longMinutes: n('longMinutes'),
-    sessionsPerCycle: n('sessionsPerCycle'),
-    autoStartBreaks: data.get('autoStartBreaks') === 'on',
-    autoStartFocus: data.get('autoStartFocus') === 'on',
-  });
-  saveJSON(KEY.settings, settings);
-  const restored = restorePrefs({
-    ...prefs,
-    dailyGoal: n('dailyGoal'),
-    weekStartsOn: n('weekStartsOn'),
-    chimeVolume: n('chimeVolume'),
-  });
-  Object.assign(prefs, restored);
+function toggleMute(): void {
+  prefs.muted = !prefs.muted;
   persistPrefs();
-  timer = applySettings(timer, settings);
-  persistTimer();
-  lastDotsKey = '';
-  renderTimer(Date.now());
-  renderStats();
-  announce('Settings saved.');
+  announce(prefs.muted ? 'Chime muted.' : 'Chime on.');
+}
+
+// ---------- dialogs ----------
+const openShortcuts = setUpDialog(el.shortcutsDialog, el.timerCard);
+const openSettings = setUpSettings({
+  dialog: el.settingsDialog,
+  form: must('settings-form', HTMLFormElement),
+  fallbackFocus: el.timerCard,
+  current: () => ({ settings, prefs }),
+  onSave(values) {
+    settings = normaliseSettings(values.settings);
+    saveJSON(KEY.settings, settings);
+    Object.assign(prefs, restorePrefs({ ...prefs, ...values.prefs }));
+    persistPrefs();
+    timer = applySettings(timer, settings);
+    persistTimer();
+    timerView.invalidate();
+    renderTimer();
+    renderStats();
+    announce('Settings saved.');
+  },
 });
 
 // ---------- events ----------
@@ -538,17 +248,16 @@ el.start.addEventListener('click', toggleTimer);
 el.reset.addEventListener('click', resetTimer);
 el.skip.addEventListener('click', skipPhase);
 el.theme.addEventListener('click', toggleTheme);
-$('settings-btn').addEventListener('click', openSettings);
-$('shortcuts-btn').addEventListener('click', () => el.shortcutsDialog.showModal());
+must('settings-btn', HTMLButtonElement).addEventListener('click', openSettings);
+must('shortcuts-btn', HTMLButtonElement).addEventListener('click', openShortcuts);
 
 for (const tab of document.querySelectorAll<HTMLButtonElement>('.phase-tab')) {
-  tab.addEventListener('click', () => choosePhase(tab.dataset.phase as Phase));
+  const phase = tab.dataset.phase;
+  if (phase === 'focus' || phase === 'short' || phase === 'long') tab.addEventListener('click', () => choosePhase(phase));
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-ambient]')) {
-  b.addEventListener('click', () => {
-    unlockAudio();
-    chooseAmbient(b.dataset.ambient as AmbientKind);
-  });
+  const kind = AMBIENTS.find((k) => k === b.dataset.ambient);
+  if (kind) b.addEventListener('click', () => chooseAmbient(kind));
 }
 
 el.volume.value = String(prefs.ambientVolume);
@@ -562,6 +271,14 @@ el.task.value = prefs.label;
 el.task.addEventListener('input', () => {
   prefs.label = el.task.value.slice(0, 80);
   persistPrefs();
+});
+// A session started before the task was typed takes the task once it's entered.
+el.task.addEventListener('change', () => {
+  const named = nameSession(timer, prefs.label);
+  if (named !== timer) {
+    timer = named;
+    persistTimer();
+  }
 });
 el.task.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' || e.key === 'Escape') el.task.blur();
@@ -584,86 +301,58 @@ el.clearExample.addEventListener('click', () => {
   if (timer.status === 'idle' && history.length === 0) {
     timer = createTimer(settings, 'focus', 0);
     persistTimer();
-    lastDotsKey = '';
   }
   renderStats();
-  renderTimer(Date.now());
+  renderTimer();
   el.prevWeek.focus();
   announce('Example data cleared.');
 });
 
-document.addEventListener('keydown', (e) => {
-  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (el.settingsDialog.open || el.shortcutsDialog.open) return;
-  const target = e.target as HTMLElement | null;
-  if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
-  const onControl = Boolean(target?.closest('button, a'));
-  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  switch (key) {
-    case ' ':
-      if (onControl) return;
-      e.preventDefault();
-      toggleTimer();
-      break;
-    case 'k':
-      toggleTimer();
-      break;
-    case 'r':
-      resetTimer();
-      break;
-    case 's':
-      skipPhase();
-      break;
-    case '1':
-      choosePhase('focus');
-      break;
-    case '2':
-      choosePhase('short');
-      break;
-    case '3':
-      choosePhase('long');
-      break;
-    case 't':
-      e.preventDefault();
-      el.task.focus();
-      el.task.select();
-      break;
-    case 'n': {
-      unlockAudio();
-      const next = AMBIENTS[(AMBIENTS.indexOf(ambient) + 1) % AMBIENTS.length];
-      chooseAmbient(next);
-      announce(next === 'off' ? 'Ambient sound off.' : `Ambient sound: ${next}.`);
-      break;
-    }
-    case 'm':
-      prefs.muted = !prefs.muted;
-      persistPrefs();
-      announce(prefs.muted ? 'Chime muted.' : 'Chime on.');
-      break;
-    case 'd':
-      toggleTheme();
-      break;
-    case ',':
-      e.preventDefault();
-      openSettings();
-      break;
-    case '?':
-      e.preventDefault();
-      el.shortcutsDialog.showModal();
-      break;
-    default:
-  }
-});
+const shortcuts: Record<ShortcutAction, () => void> = {
+  toggle: toggleTimer,
+  reset: resetTimer,
+  skip: skipPhase,
+  focus: () => choosePhase('focus'),
+  short: () => choosePhase('short'),
+  long: () => choosePhase('long'),
+  task: () => {
+    el.task.focus();
+    el.task.select();
+  },
+  ambient: nextAmbient,
+  mute: toggleMute,
+  theme: toggleTheme,
+  settings: openSettings,
+  help: openShortcuts,
+};
+bindShortcuts(
+  (action) => shortcuts[action](),
+  () => el.settingsDialog.open || el.shortcutsDialog.open,
+);
 
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', renderTheme);
+// ---------- other tabs ----------
+// Tabs share one timer: a start, pause or finished session in one shows in all of them.
 window.addEventListener('storage', (e) => {
-  if (e.key === KEY.history) {
+  if (e.key === KEY.timer) {
+    timer = restoreTimer(loadJSON(KEY.timer), settings, Date.now()) ?? timer;
+    renderTimer();
+  } else if (e.key === KEY.history) {
     history = restoreSessions(loadJSON(KEY.history));
+    renderStats();
+  } else if (e.key === KEY.settings) {
+    settings = loadSettings();
+    timerView.invalidate();
+    renderTimer();
+  } else if (e.key === KEY.prefs) {
+    Object.assign(prefs, restorePrefs(loadJSON(KEY.prefs)));
+    if (!prefs.showExample) examples = [];
+    if (document.activeElement !== el.task) el.task.value = prefs.label;
+    el.volume.value = String(prefs.ambientVolume);
     renderStats();
   }
 });
 
-// Refresh the stats when the day changes (midnight) or when the example "today" drifts.
+// Refresh the stats when the day changes (midnight); the example history moves with "today".
 let renderedDay = new Date().toDateString();
 window.setInterval(() => {
   const day = new Date().toDateString();
@@ -675,10 +364,6 @@ window.setInterval(() => {
 }, 30_000);
 
 // ---------- start ----------
-const theme = loadString(KEY.theme);
-if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
-renderTheme();
-
 // Phases that ended while the page was closed are recorded silently.
 const initial = tick(timer, settings, Date.now(), prefs.label);
 if (initial.completions.length > 0) {
@@ -686,6 +371,6 @@ if (initial.completions.length > 0) {
   persistTimer();
   record(initial.completions, false);
 }
-renderTimer(Date.now());
+renderTimer();
 renderStats();
 window.setInterval(loop, 250);

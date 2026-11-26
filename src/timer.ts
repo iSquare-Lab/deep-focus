@@ -127,6 +127,16 @@ export function start(state: TimerState, now: number, label = ''): TimerState {
   };
 }
 
+/**
+ * Names a started session that began with no label (the task was typed after pressing start).
+ * A session that already has a label keeps it: editing the task later does not rewrite it.
+ */
+export function nameSession(state: TimerState, label: string): TimerState {
+  if (state.phaseStartedAt === null || state.label !== '') return state;
+  const clean = cleanLabel(label);
+  return clean ? { ...state, label: clean } : state;
+}
+
 export function pause(state: TimerState, now: number): TimerState {
   if (state.status !== 'running') return state;
   return { ...state, status: 'paused', remainingMs: remainingMs(state, now), endsAt: null };
