@@ -51,18 +51,21 @@ Requires Node 22.12 or later. The build uses relative URLs, so `dist/` works fro
 - `src/audio.ts`: chimes and ambient noise made with the Web Audio API.
 - `src/main.ts`: state, saving to `localStorage`, and wiring it all together.
 - `src/styles/`: one stylesheet per area.
-- `icon.svg` is the app icon, used for the listing and as the page's favicon.
+- `icon.svg` is the app icon, used for the listing and as the page's favicon; `docs/icon.png` is a 512 px
+  copy of it.
+- `public/THIRD_PARTY_NOTICES.txt` is copied into the build next to the font files it covers.
 
 ## Screenshots
 
-[Dark theme](docs/screenshot-dark.png) · [Light theme](docs/screenshot-light.png)
+[Dark theme](docs/screenshot-dark.png) · [Light theme](docs/screenshot-light.png) · [App icon, 512 px](docs/icon.png)
 
 ## Data and licences
 
 - No external data. The example history is generated in the browser from a fixed seed and is labelled as
   example data.
 - Font: [Manrope](https://github.com/sharanda/manrope) by Mikhail Sharanda, SIL Open Font License 1.1, bundled
-  via `@fontsource-variable/manrope`.
+  via `@fontsource-variable/manrope`. The licence text ships with the app in
+  [THIRD_PARTY_NOTICES.txt](public/THIRD_PARTY_NOTICES.txt).
 - Icons are drawn for this app.
 
 ## Licence
