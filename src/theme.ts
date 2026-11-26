@@ -41,8 +41,11 @@ export function setUpTheme(button: HTMLButtonElement): () => void {
   render(button);
   systemDark.addEventListener('change', () => render(button));
   window.addEventListener('storage', (e) => {
-    if (e.key !== KEY.theme) return;
-    if (e.newValue === 'light' || e.newValue === 'dark') document.documentElement.dataset.theme = e.newValue;
+    // key is null when another tab clears all storage.
+    if (e.key !== KEY.theme && e.key !== null) return;
+    const value = e.key === null ? null : e.newValue;
+    if (value === 'light' || value === 'dark') document.documentElement.dataset.theme = value;
+    else delete document.documentElement.dataset.theme;
     render(button);
   });
   return () => {
