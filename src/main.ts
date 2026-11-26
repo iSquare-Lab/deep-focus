@@ -85,7 +85,7 @@ let settings: TimerSettings = normaliseSettings(loadJSON(KEY.settings) as Partia
 const prefs: Prefs = restorePrefs(loadJSON(KEY.prefs));
 let history: Session[] = restoreSessions(loadJSON(KEY.history));
 let timer: TimerState =
-  restoreTimer(loadJSON(KEY.timer), settings) ?? createTimer(settings, 'focus', prefs.showExample ? 2 : 0);
+  restoreTimer(loadJSON(KEY.timer), settings, Date.now()) ?? createTimer(settings, 'focus', prefs.showExample ? 2 : 0);
 let ambient: AmbientKind = 'off';
 let weekOffset = 0;
 let examples: Session[] = prefs.showExample ? exampleSessions(new Date()) : [];
@@ -402,7 +402,7 @@ function record(completions: Completion[], audible: boolean): void {
   let focusDone = false;
   for (const c of completions) {
     if (c.phase === 'focus') {
-      history.push({ end: c.endedAt, minutes: c.minutes, label: prefs.label.trim() });
+      history.push({ end: c.endedAt, minutes: c.minutes, label: c.label });
       focusDone = true;
     }
   }
@@ -426,7 +426,7 @@ function record(completions: Completion[], audible: boolean): void {
 
 function loop(): void {
   const now = Date.now();
-  const result = tick(timer, settings, now);
+  const result = tick(timer, settings, now, prefs.label);
   if (result.completions.length > 0) {
     timer = result.state;
     persistTimer();
@@ -450,7 +450,7 @@ function toggleTimer(): void {
     update(pause(timer, now), 'down');
     announce(`Paused at ${formatClock(remainingMs(timer, now))}.`);
   } else {
-    update(start(timer, now), 'up');
+    update(start(timer, now, prefs.label), 'up');
     announce(`${PHASE_NAME[timer.phase]} started.`);
   }
 }
@@ -462,7 +462,7 @@ function resetTimer(): void {
 
 function skipPhase(): void {
   unlockAudio();
-  update(skip(timer, settings, Date.now()));
+  update(skip(timer, settings, Date.now(), prefs.label));
   announce(`Skipped to ${PHASE_NAME[timer.phase].toLowerCase()}.`);
 }
 
@@ -680,7 +680,7 @@ if (theme === 'light' || theme === 'dark') document.documentElement.dataset.them
 renderTheme();
 
 // Phases that ended while the page was closed are recorded silently.
-const initial = tick(timer, settings, Date.now());
+const initial = tick(timer, settings, Date.now(), prefs.label);
 if (initial.completions.length > 0) {
   timer = initial.state;
   persistTimer();

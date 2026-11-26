@@ -16,7 +16,6 @@ import {
   skip,
   start,
   tick,
-  toggle,
   type TimerSettings,
 } from '../src/timer';
 
@@ -51,11 +50,11 @@ describe('timer basics', () => {
     expect(t.phaseStartedAt).toBe(T0);
   });
 
-  it('toggle switches between running and paused; repeated start or pause is a no-op', () => {
-    let t = toggle(createTimer(S), T0);
+  it('repeated start or pause is a no-op', () => {
+    let t = start(createTimer(S), T0);
     expect(t.status).toBe('running');
     expect(start(t, T0 + MIN)).toBe(t);
-    t = toggle(t, T0 + MIN);
+    t = pause(t, T0 + MIN);
     expect(t.status).toBe('paused');
     expect(pause(t, T0 + 2 * MIN)).toBe(t);
   });
@@ -119,7 +118,7 @@ describe('tick', () => {
     t = pause(t, T0 + 10 * MIN);
     t = start(t, T0 + 12 * MIN);
     const r = tick(t, S, T0 + 40 * MIN);
-    expect(r.completions).toEqual([{ phase: 'focus', startedAt: T0, endedAt: T0 + 27 * MIN, minutes: 25 }]);
+    expect(r.completions).toEqual([{ phase: 'focus', startedAt: T0, endedAt: T0 + 27 * MIN, minutes: 25, label: '' }]);
     expect(r.state).toMatchObject({ phase: 'short', status: 'idle', completedInCycle: 1 });
   });
 
@@ -201,11 +200,11 @@ describe('settings', () => {
 describe('restore and format', () => {
   it('restores a valid stored timer and rejects broken ones', () => {
     const t = start(createTimer(S), T0);
-    expect(restoreTimer(JSON.parse(JSON.stringify(t)), S)).toEqual(t);
-    expect(restoreTimer(null, S)).toBeNull();
-    expect(restoreTimer({ ...t, phase: 'nap' }, S)).toBeNull();
-    expect(restoreTimer({ ...t, endsAt: null }, S)).toBeNull();
-    expect(restoreTimer({ ...t, durationMs: -1 }, S)).toBeNull();
+    expect(restoreTimer(JSON.parse(JSON.stringify(t)), S, T0)).toEqual(t);
+    expect(restoreTimer(null, S, T0)).toBeNull();
+    expect(restoreTimer({ ...t, phase: 'nap' }, S, T0)).toBeNull();
+    expect(restoreTimer({ ...t, endsAt: null }, S, T0)).toBeNull();
+    expect(restoreTimer({ ...t, durationMs: -1 }, S, T0)).toBeNull();
   });
 
   it('formats clocks, rounding partial seconds up', () => {
@@ -214,5 +213,71 @@ describe('restore and format', () => {
     expect(formatClock(1)).toBe('00:01');
     expect(formatClock(0)).toBe('00:00');
     expect(formatClock(90 * MIN)).toBe('1:30:00');
+  });
+});
+
+describe('long breaks are earned', () => {
+  it('skipping the last focus session of a cycle gives a short break, not a long one', () => {
+    expect(nextPhase('focus', 3, 4, false)).toEqual({ phase: 'short', completedInCycle: 3 });
+    const t = skip(start(createTimer(S, 'focus', 3), T0), S, T0 + MIN);
+    expect(t).toMatchObject({ phase: 'short', completedInCycle: 3 });
+  });
+
+  it('skipping again and again never reaches a long break without focus', () => {
+    let t = createTimer(S, 'focus', 3);
+    for (let i = 0; i < 10; i += 1) {
+      t = skip(t, S, T0);
+      expect(t.phase).not.toBe('long');
+    }
+  });
+
+  it('with one session per cycle a skipped session still gives only a short break', () => {
+    expect(nextPhase('focus', 0, 1, false).phase).toBe('short');
+  });
+});
+
+describe('session label', () => {
+  it('keeps the label from when the session started, even if it is edited later', () => {
+    const t = start(createTimer(S), T0, 'Write the report');
+    const r = tick(t, S, T0 + 30 * MIN, 'Something else');
+    expect(r.completions[0]).toMatchObject({ phase: 'focus', label: 'Write the report' });
+  });
+
+  it('keeps the label across pause and resume', () => {
+    let t = start(createTimer(S), T0, 'Read');
+    t = pause(t, T0 + MIN);
+    t = start(t, T0 + 2 * MIN, 'Changed while paused');
+    expect(t.label).toBe('Read');
+  });
+
+  it('gives an auto-started session the label current at that moment', () => {
+    const auto = { ...S, autoStartBreaks: true, autoStartFocus: true };
+    const r = tick(start(createTimer(auto), T0, 'First'), auto, T0 + 57 * MIN, 'Second');
+    expect(r.completions.map((c) => c.label)).toEqual(['First', 'Second', 'Second']);
+  });
+
+  it('trims and shortens labels', () => {
+    expect(start(createTimer(S), T0, `  ${'x'.repeat(100)}  `).label).toBe('x'.repeat(80));
+  });
+});
+
+describe('restoring a stored timer clamps it', () => {
+  it('limits the length to the longest phase and the end time to one length from now', () => {
+    const t = start(createTimer(S), T0);
+    const restored = restoreTimer({ ...t, durationMs: 9e15, remainingMs: 9e15, endsAt: T0 + 9e15 }, S, T0);
+    expect(restored?.durationMs).toBe(180 * MIN);
+    expect(restored?.remainingMs).toBe(180 * MIN);
+    expect(restored?.endsAt).toBe(T0 + 180 * MIN);
+  });
+
+  it('rounds the cycle position and drops a bad label', () => {
+    const t = createTimer(S);
+    const restored = restoreTimer({ ...t, completedInCycle: 2.7, label: 42 }, S, T0);
+    expect(restored).toMatchObject({ completedInCycle: 3, label: '' });
+  });
+
+  it('reads timers saved before labels were stored', () => {
+    const { label: _label, ...old } = start(createTimer(S), T0, 'x');
+    expect(restoreTimer(old, S, T0)?.label).toBe('');
   });
 });

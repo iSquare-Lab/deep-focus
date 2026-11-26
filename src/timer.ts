@@ -38,6 +38,8 @@ export interface TimerState {
   completedInCycle: number;
   /** When the current phase was first started (null until started). */
   phaseStartedAt: number | null;
+  /** What the session is about, taken when the phase first starts so later edits don't rewrite it. */
+  label: string;
 }
 
 export interface Completion {
@@ -45,9 +47,17 @@ export interface Completion {
   startedAt: number;
   endedAt: number;
   minutes: number;
+  label: string;
 }
 
 const MINUTE = 60_000;
+const LABEL_MAX = 80;
+/** The longest any phase can be (the focus maximum in the settings). */
+const MAX_PHASE_MS = 180 * MINUTE;
+
+export function cleanLabel(label: string): string {
+  return label.trim().slice(0, LABEL_MAX);
+}
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
   const n = typeof value === 'number' ? value : Number(value);
@@ -84,6 +94,7 @@ export function createTimer(settings: TimerSettings, phase: Phase = 'focus', com
     endsAt: null,
     completedInCycle: Math.max(0, Math.min(completedInCycle, settings.sessionsPerCycle)),
     phaseStartedAt: null,
+    label: '',
   };
 }
 
@@ -98,25 +109,27 @@ export function progress(state: TimerState, now: number): number {
   return Math.min(1, Math.max(0, 1 - remainingMs(state, now) / state.durationMs));
 }
 
-export function start(state: TimerState, now: number): TimerState {
+/**
+ * Starts or resumes the phase. `label` is what the user is working on; it is kept from the
+ * first start of the phase, so resuming or editing the task later does not change it.
+ */
+export function start(state: TimerState, now: number, label = ''): TimerState {
   if (state.status === 'running') return state;
   const left = state.remainingMs > 0 ? state.remainingMs : state.durationMs;
+  const firstStart = state.phaseStartedAt === null;
   return {
     ...state,
     status: 'running',
     endsAt: now + left,
     remainingMs: left,
     phaseStartedAt: state.phaseStartedAt ?? now,
+    label: firstStart ? cleanLabel(label) : state.label,
   };
 }
 
 export function pause(state: TimerState, now: number): TimerState {
   if (state.status !== 'running') return state;
   return { ...state, status: 'paused', remainingMs: remainingMs(state, now), endsAt: null };
-}
-
-export function toggle(state: TimerState, now: number): TimerState {
-  return state.status === 'running' ? pause(state, now) : start(state, now);
 }
 
 /** Restarts the current phase from its full length, without running it. */
@@ -131,7 +144,8 @@ export function selectPhase(state: TimerState, phase: Phase, settings: TimerSett
 
 /**
  * Which phase follows `phase`. A completed focus session counts toward the cycle; a skipped
- * one does not. The long break comes after the last focus session of a cycle and resets it.
+ * one does not. The long break comes only after a completed (counted) last focus session of a
+ * cycle, so skipping never earns one; the long break then resets the cycle.
  */
 export function nextPhase(
   phase: Phase,
@@ -140,9 +154,9 @@ export function nextPhase(
   counted: boolean,
 ): { phase: Phase; completedInCycle: number } {
   if (phase === 'focus') {
-    const isLastOfCycle = completedInCycle + 1 >= sessionsPerCycle;
+    const earnsLongBreak = counted && completedInCycle + 1 >= sessionsPerCycle;
     return {
-      phase: isLastOfCycle ? 'long' : 'short',
+      phase: earnsLongBreak ? 'long' : 'short',
       completedInCycle: counted ? Math.min(completedInCycle + 1, sessionsPerCycle) : completedInCycle,
     };
   }
@@ -155,21 +169,22 @@ function shouldAutoStart(phase: Phase, settings: TimerSettings): boolean {
 }
 
 /** Moves to the next phase without recording the current one. */
-export function skip(state: TimerState, settings: TimerSettings, now: number): TimerState {
+export function skip(state: TimerState, settings: TimerSettings, now: number, label = state.label): TimerState {
   const next = nextPhase(state.phase, state.completedInCycle, settings.sessionsPerCycle, false);
   const idle = createTimer(settings, next.phase, next.completedInCycle);
-  return shouldAutoStart(next.phase, settings) && state.status === 'running' ? start(idle, now) : idle;
+  return shouldAutoStart(next.phase, settings) && state.status === 'running' ? start(idle, now, label) : idle;
 }
 
 /**
  * Advances the timer to `now`. Completed phases are returned so the caller can record them
  * and play a chime. With auto-start on, several phases may complete while the tab was away;
- * each following phase starts exactly when the previous one ended.
+ * each following phase starts exactly when the previous one ended and takes `label`.
  */
 export function tick(
   state: TimerState,
   settings: TimerSettings,
   now: number,
+  label = state.label,
 ): { state: TimerState; completions: Completion[] } {
   const completions: Completion[] = [];
   let current = state;
@@ -182,10 +197,11 @@ export function tick(
       startedAt: current.phaseStartedAt ?? endedAt - current.durationMs,
       endedAt,
       minutes: Math.round(current.durationMs / MINUTE),
+      label: current.label,
     });
     const next = nextPhase(current.phase, current.completedInCycle, settings.sessionsPerCycle, true);
     const idle = createTimer(settings, next.phase, next.completedInCycle);
-    current = shouldAutoStart(next.phase, settings) ? start(idle, endedAt) : idle;
+    current = shouldAutoStart(next.phase, settings) ? start(idle, endedAt, label) : idle;
   }
   return { state: current, completions };
 }
@@ -205,27 +221,35 @@ export function sessionNumber(state: TimerState, settings: TimerSettings): numbe
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-/** Validates a stored timer so a corrupted or outdated value cannot break the app. */
-export function restoreTimer(raw: unknown, settings: TimerSettings): TimerState | null {
+/**
+ * Validates a stored timer so a corrupted or outdated value cannot break the app. Values are
+ * clamped: no phase is longer than the longest setting allows, and a running phase cannot end
+ * more than its length after `now`.
+ */
+export function restoreTimer(raw: unknown, settings: TimerSettings, now: number): TimerState | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const phase = r.phase;
   const status = r.status;
   if (phase !== 'focus' && phase !== 'short' && phase !== 'long') return null;
   if (status !== 'idle' && status !== 'running' && status !== 'paused') return null;
-  const durationMs = num(r.durationMs);
+  const storedDuration = num(r.durationMs);
   const remaining = num(r.remainingMs);
-  if (durationMs === null || durationMs <= 0 || remaining === null) return null;
-  const endsAt = num(r.endsAt);
-  if (status === 'running' && endsAt === null) return null;
+  if (storedDuration === null || storedDuration <= 0 || remaining === null) return null;
+  const durationMs = Math.min(storedDuration, MAX_PHASE_MS);
+  const storedEnd = num(r.endsAt);
+  if (status === 'running' && storedEnd === null) return null;
+  const endsAt = status === 'running' && storedEnd !== null ? Math.min(storedEnd, now + durationMs) : null;
+  const startedAt = num(r.phaseStartedAt);
   return {
     phase,
     status,
     durationMs,
     remainingMs: Math.min(Math.max(0, remaining), durationMs),
-    endsAt: status === 'running' ? endsAt : null,
-    completedInCycle: Math.max(0, Math.min(num(r.completedInCycle) ?? 0, settings.sessionsPerCycle)),
-    phaseStartedAt: num(r.phaseStartedAt),
+    endsAt,
+    completedInCycle: Math.max(0, Math.min(Math.round(num(r.completedInCycle) ?? 0), settings.sessionsPerCycle)),
+    phaseStartedAt: startedAt === null ? null : Math.min(startedAt, endsAt ?? now),
+    label: typeof r.label === 'string' ? cleanLabel(r.label) : '',
   };
 }
 
