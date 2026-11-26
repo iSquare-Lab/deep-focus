@@ -10,8 +10,16 @@
     />
     <meta name="theme-color" content="#f4f2ee" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0d1220" media="(prefers-color-scheme: dark)" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <script src="/theme-init.js"></script>
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <script>
+      // Applies a remembered theme before the first paint, so a dark choice never flashes light.
+      try {
+        var t = localStorage.getItem('deep-focus:theme');
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      } catch {
+        /* storage unavailable */
+      }
+    </script>
   </head>
   <body data-phase="focus">
     <a class="skip-link" href="#timer">Skip to timer</a>
@@ -68,7 +76,9 @@
 
         <div class="controls">
           <button type="button" class="round-btn" id="reset-btn" aria-label="Reset timer" title="Reset (R)" data-icon="reset"></button>
-          <button type="button" class="primary-btn" id="start-btn"><span class="start-icon" aria-hidden="true"></span><span id="start-text">Start focus</span></button>
+          <button type="button" class="primary-btn" id="start-btn" aria-keyshortcuts="Space">
+            <span class="start-icon" id="start-icon" aria-hidden="true"></span><span id="start-text">Start focus</span>
+          </button>
           <button type="button" class="round-btn" id="skip-btn" aria-label="Skip to next phase" title="Skip (S)" data-icon="skip"></button>
         </div>
 
@@ -92,10 +102,10 @@
               <h2 id="week-heading">This week</h2>
               <p class="subtle" id="week-range"></p>
             </div>
-            <p class="example-chip" id="example-chip">
+            <div class="example-chip" id="example-chip">
               <span>Example data</span><span aria-hidden="true">·</span
               ><button type="button" id="clear-example">Clear</button>
-            </p>
+            </div>
             <div class="week-nav">
               <button type="button" class="icon-btn small" id="prev-week" aria-label="Previous week" data-icon="left"></button>
               <button type="button" class="icon-btn small" id="next-week" aria-label="Next week" data-icon="right"></button>
@@ -109,6 +119,11 @@
           <div class="chart">
             <div class="plot" aria-hidden="true"><div class="goal-line" id="goal-line"></div></div>
             <ol class="bars" id="bars" aria-label="Focused time per day"></ol>
+            <div class="chart-empty" id="chart-empty" hidden>
+              <span class="chart-empty-icon" data-icon="clock" aria-hidden="true"></span>
+              <p><strong id="chart-empty-title">No focus time this week yet</strong></p>
+              <p class="subtle">Finished focus sessions show up here, day by day.</p>
+            </div>
           </div>
           <p class="legend" aria-hidden="true">
             <span class="legend-goal"></span><span id="goal-label">Daily goal</span>
@@ -146,7 +161,7 @@
       </div>
     </main>
 
-    <footer class="footer">
+    <footer class="footer key-hints">
       <p>
         <kbd>Space</kbd> start or pause <span aria-hidden="true">·</span> <kbd>R</kbd> reset
         <span aria-hidden="true">·</span> <kbd>S</kbd> skip <span aria-hidden="true">·</span> <kbd>N</kbd> ambient
@@ -155,7 +170,7 @@
     </footer>
 
     <dialog id="settings-dialog" aria-labelledby="settings-title">
-      <form method="dialog" id="settings-form">
+      <form method="dialog" id="settings-form" novalidate>
         <div class="dialog-head">
           <h2 id="settings-title">Timer settings</h2>
           <button type="button" class="icon-btn small" aria-label="Close settings" data-icon="close" data-close></button>
@@ -163,10 +178,26 @@
         <fieldset>
           <legend>Lengths in minutes</legend>
           <div class="field-grid">
-            <label>Focus<input type="number" name="focusMinutes" min="1" max="180" required /></label>
-            <label>Short break<input type="number" name="shortMinutes" min="1" max="60" required /></label>
-            <label>Long break<input type="number" name="longMinutes" min="1" max="90" required /></label>
-            <label>Sessions per cycle<input type="number" name="sessionsPerCycle" min="1" max="12" required /></label>
+            <div class="field">
+              <label for="focusMinutes">Focus</label>
+              <input type="number" id="focusMinutes" name="focusMinutes" min="1" max="180" inputmode="numeric" required aria-describedby="focusMinutes-error" autofocus />
+              <p class="field-error" id="focusMinutes-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="shortMinutes">Short break</label>
+              <input type="number" id="shortMinutes" name="shortMinutes" min="1" max="60" inputmode="numeric" required aria-describedby="shortMinutes-error" />
+              <p class="field-error" id="shortMinutes-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="longMinutes">Long break</label>
+              <input type="number" id="longMinutes" name="longMinutes" min="1" max="90" inputmode="numeric" required aria-describedby="longMinutes-error" />
+              <p class="field-error" id="longMinutes-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="sessionsPerCycle">Sessions per cycle</label>
+              <input type="number" id="sessionsPerCycle" name="sessionsPerCycle" min="1" max="12" inputmode="numeric" required aria-describedby="sessionsPerCycle-error" />
+              <p class="field-error" id="sessionsPerCycle-error" hidden></p>
+            </div>
           </div>
         </fieldset>
         <fieldset>
@@ -177,14 +208,18 @@
         <fieldset>
           <legend>Goal and sound</legend>
           <div class="field-grid">
-            <label>Daily goal (minutes)<input type="number" name="dailyGoal" min="10" max="960" step="5" required /></label>
-            <label
-              >Week starts on
-              <select name="weekStartsOn">
+            <div class="field">
+              <label for="dailyGoal">Daily goal (minutes)</label>
+              <input type="number" id="dailyGoal" name="dailyGoal" min="10" max="960" step="5" inputmode="numeric" required aria-describedby="dailyGoal-error" />
+              <p class="field-error" id="dailyGoal-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="weekStartsOn">Week starts on</label>
+              <select id="weekStartsOn" name="weekStartsOn">
                 <option value="1">Monday</option>
                 <option value="0">Sunday</option>
               </select>
-            </label>
+            </div>
           </div>
           <label class="range-field">Chime volume<input type="range" name="chimeVolume" min="0" max="100" step="5" /></label>
         </fieldset>
@@ -217,6 +252,6 @@
     </dialog>
 
     <div id="live" class="visually-hidden" aria-live="polite"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="./src/main.ts"></script>
   </body>
 </html>
