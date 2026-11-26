@@ -17,6 +17,7 @@
   --on-accent: #ffffff;
   --chip-bg: #fbefd6;
   --chip-text: #7a4d00;
+  --danger: #b42318;
   --shadow: 0 1px 2px rgb(20 24 40 / 0.04), 0 8px 30px rgb(20 24 40 / 0.06);
   --radius: 22px;
   --font: 'Manrope Variable', 'Manrope', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -40,6 +41,7 @@
     --on-accent: #0d1220;
     --chip-bg: #3a2f17;
     --chip-text: #f6cf82;
+    --danger: #ff9b8f;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 40px rgb(0 0 0 / 0.25);
   }
 }
@@ -61,6 +63,7 @@
   --on-accent: #0d1220;
   --chip-bg: #3a2f17;
   --chip-text: #f6cf82;
+  --danger: #ff9b8f;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 40px rgb(0 0 0 / 0.25);
 }
 

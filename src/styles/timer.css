@@ -148,6 +148,14 @@ body[data-status='running'] .ring-wrap::before {
   margin: 4px 0 6px;
 }
 
+/* Paused: the clock dims a little and the ring stops glowing, so the state reads at a glance. */
+body[data-status='paused'] .time {
+  opacity: 0.6;
+}
+body[data-status='paused'] .ring-progress {
+  filter: none;
+}
+
 .cycle {
   font-size: 13px;
   color: var(--muted);
