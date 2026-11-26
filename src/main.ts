@@ -16,6 +16,7 @@ import { setUpTheme } from './theme';
 import {
   applySettings,
   createTimer,
+  finishedElsewhere,
   formatClock,
   nameSession,
   normaliseSettings,
@@ -157,9 +158,16 @@ function loop(): void {
   const now = Date.now();
   const result = tick(timer, settings, now, prefs.label);
   if (result.completions.length > 0) {
-    timer = result.state;
-    persistTimer();
-    record(result.completions, true);
+    const stored = restoreTimer(loadJSON(KEY.timer), settings, now);
+    if (stored && finishedElsewhere(timer, stored)) {
+      // Another tab got there first and has chimed: take its timer and only merge the history.
+      timer = stored;
+      record(result.completions, false);
+    } else {
+      timer = result.state;
+      persistTimer();
+      record(result.completions, true);
+    }
   }
   renderTimer(now);
 }

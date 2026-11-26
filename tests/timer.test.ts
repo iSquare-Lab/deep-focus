@@ -3,6 +3,7 @@ import {
   DEFAULT_SETTINGS,
   applySettings,
   createTimer,
+  finishedElsewhere,
   formatClock,
   nextPhase,
   normaliseSettings,
@@ -279,5 +280,21 @@ describe('restoring a stored timer clamps it', () => {
   it('reads timers saved before labels were stored', () => {
     const { label: _label, ...old } = start(createTimer(S), T0, 'x');
     expect(restoreTimer(old, S, T0)?.label).toBe('');
+  });
+});
+
+describe('another tab already finished the phase', () => {
+  const running = start(createTimer(S), T0, 'Write');
+
+  it('is not the case while the stored timer is still this phase', () => {
+    expect(finishedElsewhere(running, JSON.parse(JSON.stringify(running)))).toBe(false);
+    expect(finishedElsewhere(running, null)).toBe(false);
+  });
+
+  it('is the case once the stored timer has moved to the next phase', () => {
+    const next = tick(running, S, T0 + 25 * MIN).state;
+    expect(finishedElsewhere(running, next)).toBe(true);
+    const auto = { ...S, autoStartBreaks: true };
+    expect(finishedElsewhere(running, tick(running, auto, T0 + 25 * MIN).state)).toBe(true);
   });
 });

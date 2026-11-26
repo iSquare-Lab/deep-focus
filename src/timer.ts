@@ -216,6 +216,16 @@ export function tick(
   return { state: current, completions };
 }
 
+/**
+ * Whether another tab has already finished the phase `mine` is running: the stored timer is no
+ * longer that same running phase. Two tabs can both tick past the end before either hears of the
+ * other; only the first should chime.
+ */
+export function finishedElsewhere(mine: TimerState, stored: TimerState | null): boolean {
+  if (!stored) return false;
+  return stored.status !== 'running' || stored.phase !== mine.phase || stored.phaseStartedAt !== mine.phaseStartedAt;
+}
+
 /** Applies new settings: an idle timer takes the new length at once, a started one keeps its time. */
 export function applySettings(state: TimerState, settings: TimerSettings): TimerState {
   const completedInCycle = Math.min(state.completedInCycle, settings.sessionsPerCycle);
