@@ -184,7 +184,9 @@
   padding: 0 16px;
   text-align: center;
   font-size: 14px;
-  background: radial-gradient(closest-side, var(--surface) 55%, color-mix(in oklab, var(--surface) 0%, transparent));
+}
+.chart.is-empty .goal-line {
+  display: none;
 }
 .chart-empty[hidden] {
   display: none;
@@ -192,9 +194,9 @@
 .chart-empty-icon {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  margin-bottom: 6px;
+  width: 34px;
+  height: 34px;
+  margin-bottom: 4px;
   border-radius: 50%;
   color: var(--focus);
   background: color-mix(in oklab, var(--focus) 12%, transparent);

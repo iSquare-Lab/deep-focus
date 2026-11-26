@@ -83,6 +83,7 @@ export function createStatsView(): (input: StatsInput) => void {
 
     const empty = week.totalMinutes === 0;
     el.chartEmpty.hidden = !empty;
+    el.chartEmpty.parentElement?.classList.toggle('is-empty', empty);
     el.chartEmptyTitle.textContent =
       weekOffset === 0 ? 'No focus time this week yet' : 'No focus time this week';
 

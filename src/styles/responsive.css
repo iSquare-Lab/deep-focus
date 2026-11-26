@@ -72,6 +72,10 @@
     width: 40px;
     height: 40px;
   }
+  .task input,
+  .volume {
+    min-height: 40px;
+  }
   .example-chip {
     padding: 0 4px 0 12px;
   }
