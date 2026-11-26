@@ -203,6 +203,8 @@ export function sessionNumber(state: TimerState, settings: TimerSettings): numbe
   return Math.max(1, Math.min(state.completedInCycle, settings.sessionsPerCycle));
 }
 
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
 /** Validates a stored timer so a corrupted or outdated value cannot break the app. */
 export function restoreTimer(raw: unknown, settings: TimerSettings): TimerState | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -211,7 +213,6 @@ export function restoreTimer(raw: unknown, settings: TimerSettings): TimerState 
   const status = r.status;
   if (phase !== 'focus' && phase !== 'short' && phase !== 'long') return null;
   if (status !== 'idle' && status !== 'running' && status !== 'paused') return null;
-  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   const durationMs = num(r.durationMs);
   const remaining = num(r.remainingMs);
   if (durationMs === null || durationMs <= 0 || remaining === null) return null;

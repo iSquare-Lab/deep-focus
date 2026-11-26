@@ -127,8 +127,9 @@ describe('weekly aggregation', () => {
   });
 });
 
+const days = (keys: Array<[number, number]>) => keys.map(([m, d]) => at(2026, m, d, 10));
+
 describe('streaks', () => {
-  const days = (keys: Array<[number, number]>) => keys.map(([m, d]) => at(2026, m, d, 10));
 
   it('counts consecutive days up to today', () => {
     const s = days([

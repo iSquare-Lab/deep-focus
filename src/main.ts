@@ -61,10 +61,11 @@ const DEFAULT_PREFS: Prefs = {
   weekStartsOn: 1,
 };
 
+const num = (v: unknown, min: number, max: number, fallback: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback;
+
 function restorePrefs(raw: unknown): Prefs {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-  const num = (v: unknown, min: number, max: number, fallback: number) =>
-    typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback;
   return {
     showExample: typeof r.showExample === 'boolean' ? r.showExample : DEFAULT_PREFS.showExample,
     label: typeof r.label === 'string' ? r.label.slice(0, 80) : '',
@@ -343,7 +344,7 @@ function renderStats(): void {
   el.goalFill.style.strokeDashoffset = `${c * (1 - Math.min(1, today / prefs.dailyGoal))}`;
 
   el.recent.replaceChildren();
-  const recent = [...sessions].sort((a, b) => b.end - a.end).slice(0, 4);
+  const recent = sessions.toSorted((a, b) => b.end - a.end).slice(0, 4);
   if (recent.length === 0) {
     const empty = make('li', 'recent-empty', 'No sessions yet. Start a focus session and it will appear here.');
     el.recent.appendChild(empty);

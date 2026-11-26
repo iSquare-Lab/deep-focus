@@ -113,7 +113,7 @@ export function streaks(sessions: readonly Session[], today: Date): { current: n
     cursor = addDays(cursor, -1);
   }
 
-  const sorted = [...active].sort();
+  const sorted = [...active].toSorted();
   let best = 0;
   let run = 0;
   let previous: string | null = null;
